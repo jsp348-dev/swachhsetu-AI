@@ -1,0 +1,604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SwachhSetu AI — Jabalpur Smart Waste &amp; Hotspot Platform</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="top-header">
+      <div class="header-inner">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M11 20A7 7 0 0 1 9.8 6.1C15.5 5 17 4.48 19 2c1 2 2 4.18 2 8 0 5.5-4.78 10-10 10Z" />
+              <path d="M2 21c0-3 1.85-5.36 5.08-6C9.5 14.52 12 13 13 12" />
+            </svg>
+          </div>
+          <div>
+            <div class="brand-title">SwachhSetu AI</div>
+            <div class="brand-subtitle">Project Swachh &middot; Jabalpur Waste &amp; Hotspot Intelligence</div>
+          </div>
+        </div>
+
+        <nav class="main-nav" aria-label="Primary Navigation">
+          <button type="button" class="nav-btn active" data-tab="report">Citizen Report</button>
+          <button type="button" class="nav-btn" data-tab="map">Hotspot Map</button>
+          <button type="button" class="nav-btn" data-tab="dashboard">Municipal Dashboard</button>
+          <button type="button" class="nav-btn" data-tab="community">Community</button>
+        </nav>
+
+        <div class="header-actions">
+          <button type="button" id="help-btn" class="help-pill" title="Help &amp; Replay Tutorial">
+            <span aria-hidden="true">?</span>
+            <span>Help / Tutorial</span>
+          </button>
+          <button type="button" id="ai-status-pill" class="ai-pill is-fallback" title="Configure Gemini AI Settings">
+            <span class="ai-dot"></span>
+            <span id="ai-status-text">Rule-Based Fallback</span>
+          </button>
+          <button type="button" id="admin-access-pill" class="admin-pill is-locked" title="Enter Admin Passkey for Full Control">
+            <span id="admin-pill-icon" aria-hidden="true">&#128274;</span>
+            <span id="admin-pill-text">Admin Access</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="main-content">
+      <!-- Global Admin Control Bar (Visible only when Admin Passkey 9876 is unlocked) -->
+      <div id="admin-control-bar" class="admin-control-bar hidden" role="region" aria-label="Admin Control Center">
+        <div class="admin-bar-left">
+          <span class="badge badge-admin">ADMIN CONTROL ACTIVE</span>
+          <span id="admin-bar-summary" class="admin-bar-summary">0 pending review &middot; 0 verified real &middot; 0 flagged fake</span>
+        </div>
+        <div class="admin-bar-actions">
+          <label class="admin-inline-label" for="admin-hotspot-threshold">
+            Hotspot Min:
+            <select id="admin-hotspot-threshold" class="admin-inline-select">
+              <option value="2">2+ reports</option>
+              <option value="3">3+ reports</option>
+              <option value="4">4+ reports</option>
+            </select>
+          </label>
+          <input type="file" id="import-json-input" accept="application/json,.json" class="sr-only" />
+          <button type="button" id="admin-load-demo-btn" class="btn btn-sm btn-outline">Load Demo Reports</button>
+          <button type="button" id="admin-remove-demo-btn" class="btn btn-sm btn-danger-outline">Remove Demo Reports</button>
+          <button type="button" id="admin-import-btn" class="btn btn-sm btn-outline">Import JSON</button>
+          <button type="button" id="admin-purge-fake-btn" class="btn btn-sm btn-danger-outline">Purge Fake Reports</button>
+          <button type="button" id="admin-reset-all-btn" class="btn btn-sm btn-danger-outline">Reset All Data</button>
+          <button type="button" id="admin-lock-btn" class="btn btn-sm btn-ghost">Exit Admin</button>
+        </div>
+      </div>
+      <div id="admin-action-feedback" class="alert hidden" role="status" aria-live="polite" style="margin-bottom:16px;"></div>
+      <!-- TAB 1: CITIZEN REPORTING & AI WASTE DETECTIVE -->
+      <section id="tab-report" class="tab-panel active" aria-labelledby="report-heading">
+        <div class="section-header">
+          <div>
+            <h1 id="report-heading">Citizen Garbage Report &amp; AI Waste Detective</h1>
+            <p class="section-desc">
+              Submit verified waste photos from Jabalpur. Reports are validated against spam and duplicates before receiving an official tracking ID.
+            </p>
+          </div>
+        </div>
+
+        <div class="report-grid">
+          <!-- Report Submission Form -->
+          <div class="card">
+            <div class="card-header">
+              <h2>1. Submit Waste Location</h2>
+              <span class="badge badge-neutral">Validated Browser Storage</span>
+            </div>
+
+            <form id="report-form" novalidate>
+              <div class="form-row two-col">
+                <div class="form-group">
+                  <label for="citizen-name">Citizen Name <span class="label-hint">(optional, required for points)</span></label>
+                  <input type="text" id="citizen-name" maxlength="60" placeholder="e.g. Aarav Verma" />
+                </div>
+                <div class="form-group">
+                  <label for="waste-category">Waste Category</label>
+                  <select id="waste-category">
+                    <option value="auto">Auto-Suggest via AI Waste Detective</option>
+                    <option value="organic">Organic Waste</option>
+                    <option value="plastic">Plastic Waste</option>
+                    <option value="paper">Paper &amp; Cardboard</option>
+                    <option value="mixed waste">Mixed Waste</option>
+                    <option value="construction waste">Construction Waste</option>
+                  </select>
+                </div>
+              </div>
+
+              <!-- Photo Upload -->
+              <div class="form-group">
+                <label for="photo-input">Garbage Location Photograph <span class="required">*</span></label>
+                <div id="photo-dropzone" class="photo-dropzone">
+                  <input type="file" id="photo-input" accept="image/jpeg,image/png,image/webp" class="sr-only" />
+                  <div id="photo-placeholder" class="photo-placeholder">
+                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="1.8">
+                      <rect x="3" y="3" width="18" height="18" rx="3" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <path d="m21 15-5-5L5 21" />
+                    </svg>
+                    <div><strong>Click to upload</strong> or drag &amp; drop a photo</div>
+                    <div class="hint-text">JPG, PNG, or WebP &middot; Duplicate photos are automatically blocked</div>
+                  </div>
+                  <div id="photo-preview-wrap" class="photo-preview-wrap hidden">
+                    <img id="photo-preview-img" alt="Selected garbage site preview" />
+                    <div class="photo-meta">
+                      <span id="photo-meta-text"></span>
+                      <button type="button" id="remove-photo-btn" class="btn btn-sm btn-ghost">Remove Photo</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Location Inputs -->
+              <div class="form-row two-col">
+                <div class="form-group">
+                  <label for="area-select">Jabalpur Area / Ward <span class="required">*</span></label>
+                  <select id="area-select">
+                    <option value="">-- Select Jabalpur Area --</option>
+                  </select>
+                </div>
+                <div class="form-group" id="custom-area-wrap" style="display:none;">
+                  <label for="custom-area-input">Custom Area Name <span class="required">*</span></label>
+                  <input type="text" id="custom-area-input" maxlength="60" placeholder="Enter locality name" />
+                </div>
+                <div class="form-group" id="landmark-wrap">
+                  <label for="landmark-input">Specific Landmark <span class="required">*</span></label>
+                  <input type="text" id="landmark-input" maxlength="90" placeholder="e.g. Opposite Gate 2, near tea stall" />
+                </div>
+              </div>
+
+              <!-- Coordinates & Map Picker -->
+              <div class="form-group">
+                <div class="coord-bar">
+                  <div class="coord-display">
+                    <span class="coord-label">Pin Coordinates:</span>
+                    <code id="coord-readout">Not set yet</code>
+                  </div>
+                  <div class="coord-actions">
+                    <button type="button" id="gps-btn" class="btn btn-sm btn-outline">Use My GPS</button>
+                    <button type="button" id="toggle-picker-btn" class="btn btn-sm btn-outline">Pick on Map</button>
+                  </div>
+                </div>
+                <div id="picker-container" class="picker-container hidden">
+                  <div class="picker-toolbar">
+                    <span class="picker-hint" style="margin:0;">Scroll or drag to pan/zoom, click to set pin:</span>
+                    <div class="zoom-controls">
+                      <button type="button" id="picker-zoom-out" class="btn btn-sm btn-outline" title="Zoom Out">-</button>
+                      <span id="picker-zoom-label" class="zoom-readout">Zoom 13</span>
+                      <button type="button" id="picker-zoom-in" class="btn btn-sm btn-outline" title="Zoom In">+</button>
+                      <button type="button" id="picker-zoom-reset" class="btn btn-sm btn-outline" title="Reset View">Reset</button>
+                    </div>
+                  </div>
+                  <div id="report-map-picker" class="report-map-picker"></div>
+                </div>
+              </div>
+
+              <!-- Description -->
+              <div class="form-group">
+                <label for="description-input">Issue Description <span class="required">*</span></label>
+                <textarea id="description-input" rows="3" maxlength="500" placeholder="Describe the waste type, accumulation size, odour, or road/drain blockage (min 12 chars, 3+ words; 45+ chars earns +5 bonus points)"></textarea>
+                <div class="field-footer">
+                  <span id="desc-counter">0 / 500 characters</span>
+                  <span id="desc-bonus-hint" class="hint-text">45+ chars = detailed bonus (+5 pts)</span>
+                </div>
+              </div>
+
+              <div id="form-error-box" class="alert alert-danger hidden" role="alert"></div>
+              <div id="form-success-box" class="alert alert-success hidden" role="status"></div>
+
+              <div class="form-actions">
+                <button type="button" id="analyze-btn" class="btn btn-outline">
+                  Run AI Waste Detective
+                </button>
+                <button type="submit" id="submit-report-btn" class="btn btn-primary">
+                  Validate &amp; Submit Report
+                </button>
+              </div>
+            </form>
+          </div>
+
+          <!-- AI Waste Detective Card -->
+          <div class="card detective-card">
+            <div class="card-header">
+              <h2>2. AI Waste Detective</h2>
+              <span id="detective-mode-badge" class="badge badge-amber">Fallback Ready</span>
+            </div>
+
+            <div id="detective-empty" class="detective-empty">
+              <div class="detective-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.8">
+                  <circle cx="11" cy="11" r="8" />
+                  <path d="m21 21-4.3-4.3" />
+                  <path d="M11 8v6M8 11h6" />
+                </svg>
+              </div>
+              <h3>Ready to Classify Waste</h3>
+              <p>
+                Upload a photo and enter location details, then click <strong>Run AI Waste Detective</strong> or submit directly.
+              </p>
+              <div id="detective-honesty-note" class="notice-box notice-amber">
+                <strong>Honest Mode Notice:</strong> No backend AI proxy is configured. Visual image analysis is unavailable, so the system will transparently use a <strong>rule-based text fallback</strong> and will never claim to inspect photo pixels.
+              </div>
+            </div>
+
+            <div id="detective-result" class="detective-result hidden">
+              <div class="result-pills">
+                <div class="result-metric">
+                  <span class="metric-label">Waste Category</span>
+                  <span id="res-category" class="badge-pill"></span>
+                </div>
+                <div class="result-metric">
+                  <span class="metric-label">Estimated Severity</span>
+                  <span id="res-severity" class="badge-pill"></span>
+                </div>
+                <div class="result-metric">
+                  <span class="metric-label">Image Analyzed?</span>
+                  <span id="res-image-analyzed" class="badge-pill"></span>
+                </div>
+              </div>
+
+              <div id="res-disclaimer" class="notice-box"></div>
+
+              <div class="detective-block">
+                <h4>Classification Explanation</h4>
+                <p id="res-explanation"></p>
+              </div>
+
+              <div class="detective-block">
+                <h4>Suggested Municipal Action</h4>
+                <p id="res-action"></p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: GARBAGE HOTSPOT MAP -->
+      <section id="tab-map" class="tab-panel" aria-labelledby="map-heading">
+        <div class="section-header">
+          <div>
+            <h1 id="map-heading">Jabalpur Garbage Hotspot Map</h1>
+            <p class="section-desc">
+              Plots actual submitted citizen reports only. Repeated complaints at the same landmark or within 450m are grouped into recurring hotspots.
+            </p>
+          </div>
+          <div class="toolbar-group">
+            <label class="map-toggle-label" for="map-major-toggle">
+              <input type="checkbox" id="map-major-toggle" checked />
+              <span>Major Points</span>
+            </label>
+            <select id="map-filter-select" aria-label="Filter map locations">
+              <option value="all">All Reported Locations</option>
+              <option value="hotspots">Recurring Hotspots Only (2+)</option>
+              <option value="active">Active Unresolved Only</option>
+            </select>
+            <div class="zoom-controls">
+              <button type="button" id="map-zoom-out" class="btn btn-sm btn-outline" title="Zoom Out">-</button>
+              <span id="map-zoom-label" class="zoom-readout">Zoom 13</span>
+              <button type="button" id="map-zoom-in" class="btn btn-sm btn-outline" title="Zoom In">+</button>
+              <button type="button" id="map-zoom-reset" class="btn btn-sm btn-outline" title="Reset Jabalpur View">Reset</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="map-layout">
+          <div class="card map-canvas-card">
+            <div class="map-stage-wrap">
+              <div id="hotspot-map-canvas" class="hotspot-map-canvas"></div>
+              <div id="map-empty-overlay" class="map-empty-overlay hidden">
+                <div class="empty-overlay-box">
+                  <h3>No Data Available Yet</h3>
+                  <p>No garbage reports have been submitted. Submit a citizen report to populate Jabalpur locations on OpenStreetMap.</p>
+                  <button type="button" class="btn btn-primary btn-sm" data-goto-tab="report">Submit First Report</button>
+                </div>
+              </div>
+            </div>
+            <div class="map-legend">
+              <span class="legend-item"><span class="legend-dot" style="background:#C69B62"></span> Pending Report</span>
+              <span class="legend-item"><span class="legend-dot" style="background:#527968"></span> Verified Report</span>
+              <span class="legend-item"><span class="legend-dot" style="background:#183B32"></span> Resolved Report</span>
+              <span class="legend-item"><span class="legend-hotspot-ring"></span> Recurring Hotspot (2+ reports)</span>
+              <span class="legend-item"><span class="legend-diamond"></span> Major Jabalpur Point</span>
+              <span class="legend-note">Click any report marker to open details. Drag to pan, scroll or +/- to zoom.</span>
+            </div>
+          </div>
+
+          <div class="card cluster-panel">
+            <div class="card-header">
+              <h2>Location Clusters &amp; Hotspots</h2>
+              <span id="cluster-count-badge" class="badge badge-neutral">0 locations</span>
+            </div>
+            <div id="cluster-list" class="cluster-list"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 3: MUNICIPAL DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel" aria-labelledby="dash-heading">
+        <div class="section-header">
+          <div>
+            <h1 id="dash-heading">Jabalpur Municipal Operations Dashboard</h1>
+            <p class="section-desc">
+              Live overview computed strictly from submitted browser-stored reports. Prioritizes collection by severity, open age, and repeated complaints.
+            </p>
+          </div>
+          <div class="toolbar-group">
+            <button type="button" id="export-json-btn" class="btn btn-sm btn-outline">Export JSON</button>
+            <button type="button" id="dash-unlock-admin-btn" class="btn btn-sm btn-primary">Unlock Admin Controls</button>
+            <button type="button" id="clear-data-btn" class="btn btn-sm btn-danger-outline hidden">Reset All Data</button>
+          </div>
+        </div>
+
+        <div id="dash-admin-banner" class="notice-box notice-amber">
+          <strong>Admin Verification Locked:</strong> Enter the Admin Passkey to judge reports as <strong>Real</strong> or <strong>Fake</strong>, override categories/severities, update collection statuses, delete reports, or reset data.
+        </div>
+
+        <!-- KPI Cards -->
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-label">Total Reports</div>
+            <div id="kpi-total" class="kpi-value">0</div>
+            <div id="kpi-total-sub" class="kpi-sub">No reports submitted yet</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Pending Reports</div>
+            <div id="kpi-pending" class="kpi-value text-amber">0</div>
+            <div id="kpi-inprogress-sub" class="kpi-sub">0 in progress</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Resolved Reports</div>
+            <div id="kpi-resolved" class="kpi-value text-green">0</div>
+            <div id="kpi-resolved-sub" class="kpi-sub">0% resolution rate</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Recurring Hotspots</div>
+            <div id="kpi-hotspots" class="kpi-value text-red">0</div>
+            <div class="kpi-sub">Locations with 2+ complaints</div>
+          </div>
+        </div>
+
+        <!-- Charts Row -->
+        <div class="charts-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>Waste Category Breakdown</h2>
+            </div>
+            <div id="chart-categories" class="chart-container"></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <h2>Severity &amp; Resolution Status</h2>
+            </div>
+            <div id="chart-severity-status" class="chart-container"></div>
+          </div>
+        </div>
+
+        <!-- Priority Queue -->
+        <div class="card">
+          <div class="card-header">
+            <div>
+              <h2>Suggested Collection Priorities</h2>
+              <p class="card-subtitle">Score = Severity (Low 20 / Med 45 / High 75) + Repeated Site (+15 per repeat, max 45) + Report Age (+5 per 6h, max 30)</p>
+            </div>
+            <span id="priority-count-badge" class="badge badge-neutral">0 active</span>
+          </div>
+          <div id="priority-queue-list" class="priority-list"></div>
+        </div>
+
+        <!-- Staff Report Management Table -->
+        <div class="card">
+          <div class="card-header wrap-header">
+            <div>
+              <h2>All Submitted Reports &amp; Staff Dispatch</h2>
+              <p class="card-subtitle">Update report statuses and record municipal crew notes</p>
+            </div>
+            <div class="filter-bar">
+              <input type="search" id="dash-search" placeholder="Search ID, area, landmark..." aria-label="Search reports" />
+              <select id="dash-status-filter" aria-label="Filter by status">
+                <option value="all">All Statuses</option>
+                <option value="pending">Pending</option>
+                <option value="in_progress">In Progress</option>
+                <option value="resolved">Resolved</option>
+              </select>
+              <select id="dash-verification-filter" aria-label="Filter by admin verification">
+                <option value="all">All Judgments</option>
+                <option value="unverified">Pending Review</option>
+                <option value="real">Verified Real</option>
+                <option value="fake">Flagged Fake</option>
+              </select>
+              <select id="dash-category-filter" aria-label="Filter by category">
+                <option value="all">All Categories</option>
+                <option value="organic">Organic</option>
+                <option value="plastic">Plastic</option>
+                <option value="paper">Paper</option>
+                <option value="mixed waste">Mixed Waste</option>
+                <option value="construction waste">Construction Waste</option>
+              </select>
+            </div>
+          </div>
+          <div id="reports-table-wrap" class="table-wrap"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: COMMUNITY PARTICIPATION -->
+      <section id="tab-community" class="tab-panel" aria-labelledby="comm-heading">
+        <div class="section-header">
+          <div>
+            <h1 id="comm-heading">Community Participation &amp; Verified Rewards</h1>
+            <p class="section-desc">
+              Citizens earn points strictly from validated, non-duplicate reports. No preloaded users or synthetic scores exist.
+            </p>
+          </div>
+        </div>
+
+        <div class="kpi-grid">
+          <div class="card kpi-card">
+            <div class="kpi-label">Verified Contributors</div>
+            <div id="comm-contributors" class="kpi-value">0</div>
+            <div class="kpi-sub">Named citizens with valid reports</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Total Points Awarded</div>
+            <div id="comm-points" class="kpi-value text-green">0</div>
+            <div class="kpi-sub">Only from verified submissions</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Valid Reports Logged</div>
+            <div id="comm-reports" class="kpi-value">0</div>
+            <div class="kpi-sub">Passed anti-spam &amp; photo checks</div>
+          </div>
+          <div class="card kpi-card">
+            <div class="kpi-label">Resolved Impact</div>
+            <div id="comm-resolved" class="kpi-value text-green">0</div>
+            <div class="kpi-sub">Cleared by municipal teams</div>
+          </div>
+        </div>
+
+        <div class="community-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2>Verified Citizen Leaderboard</h2>
+            </div>
+            <div id="leaderboard-container"></div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2>Points &amp; Anti-Spam Integrity Rules</h2>
+            </div>
+            <ul class="rules-list">
+              <li><strong>+20 Points:</strong> Valid named report with unique garbage photograph, Jabalpur area, landmark, and meaningful description.</li>
+              <li><strong>+5 Bonus Points:</strong> Detailed civic description (45+ characters) helping municipal dispatch.</li>
+              <li><strong>+10 Impact Bonus:</strong> Awarded automatically when JMC staff updates the report status to <em>Resolved</em>.</li>
+              <li><strong>0 Points (Blocked / Cooldown):</strong> Duplicate image hashes are rejected; spam/gibberish descriptions are blocked; repeat reports by the same citizen at the same landmark within 24 hours receive 0 points.</li>
+              <li><strong>Anonymous Reports:</strong> Logged for cleanup and hotspot detection, but excluded from citizen leaderboard points.</li>
+            </ul>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-header">
+            <h2>Verified Contribution Activity Log</h2>
+          </div>
+          <div id="community-log-container"></div>
+        </div>
+      </section>
+    </main>
+
+    <!-- AI Settings Modal (No API Keys Stored or Exposed in Frontend) -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-modal-title">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="settings-modal-title">AI Visual Analysis Configuration</h2>
+          <button type="button" id="close-settings-btn" class="icon-close" aria-label="Close settings">&times;</button>
+        </div>
+        <div class="modal-body">
+          <p class="modal-intro">
+            To keep API keys completely hidden from the frontend, SwachhSetu AI <strong>never stores or sends a Gemini API key from the browser</strong>. Connect a server-side AI proxy endpoint (such as the included <code>proxy-example/worker.js</code>) where your key lives securely in server environment variables.
+          </p>
+          <div id="settings-admin-locked-view" class="notice-box notice-amber">
+            <div><strong>Admin Access Required:</strong> Proxy configuration is hidden from ordinary citizen views. Unlock Admin mode to configure or clear the backend AI proxy endpoint.</div>
+            <div style="margin-top:10px;">
+              <button type="button" id="settings-unlock-admin-btn" class="btn btn-primary btn-sm">Unlock Admin (PIN)</button>
+            </div>
+          </div>
+          <div id="settings-admin-form" class="hidden">
+            <div class="form-group">
+              <label for="ai-proxy-url-input">Backend AI Proxy URL</label>
+              <input type="text" id="ai-proxy-url-input" placeholder="https://your-swachhsetu-proxy.workers.dev" autocomplete="off" />
+              <div class="hint-text">Only the endpoint URL is saved locally. Your Gemini API key stays strictly on the proxy server.</div>
+            </div>
+            <div class="form-group">
+              <label for="gemini-model-select">Gemini Model (Forwarded to Proxy)</label>
+              <select id="gemini-model-select">
+                <option value="gemini-2.5-flash">gemini-2.5-flash (Recommended for Vision)</option>
+                <option value="gemini-2.5-pro">gemini-2.5-pro</option>
+                <option value="gemini-2.0-flash">gemini-2.0-flash</option>
+              </select>
+            </div>
+          </div>
+          <div id="settings-feedback" class="alert hidden"></div>
+        </div>
+        <div id="settings-modal-footer" class="modal-footer">
+          <button type="button" id="clear-proxy-btn" class="btn btn-danger-outline">Clear Proxy (Use Fallback)</button>
+          <button type="button" id="save-settings-btn" class="btn btn-primary">Save Configuration</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Report Detail Modal -->
+    <div id="report-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="report-modal-title">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-header">
+          <h2 id="report-modal-title">Report Details</h2>
+          <button type="button" id="close-report-modal-btn" class="icon-close" aria-label="Close report details">&times;</button>
+        </div>
+        <div id="report-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Admin Passkey Modal -->
+    <div id="admin-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="admin-modal-title">
+      <div class="modal-dialog">
+        <div class="modal-header">
+          <h2 id="admin-modal-title">Admin Passkey Access</h2>
+          <button type="button" id="close-admin-modal-btn" class="icon-close" aria-label="Close admin login">&times;</button>
+        </div>
+        <form id="admin-login-form" novalidate>
+          <div class="modal-body">
+            <p class="modal-intro">
+              Enter the municipal Admin passkey to unlock full control across SwachhSetu AI: judge reports as <strong>Real</strong> or <strong>Fake</strong>, edit classifications/statuses, manage points, configure hotspot thresholds, and delete or reset records.
+            </p>
+            <div class="form-group">
+              <label for="admin-pin-input">Admin Passkey</label>
+              <input type="password" id="admin-pin-input" inputmode="numeric" maxlength="12" placeholder="Enter 4-digit passkey" autocomplete="off" />
+            </div>
+            <div id="admin-login-error" class="alert alert-danger hidden" role="alert"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" id="cancel-admin-btn" class="btn btn-ghost">Cancel</button>
+            <button type="submit" id="submit-admin-pin-btn" class="btn btn-primary">Unlock Admin Control</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Help & Guide Access Modal -->
+    <div id="help-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="help-modal-title">
+      <div class="modal-dialog modal-lg">
+        <div class="modal-header">
+          <h2 id="help-modal-title">Help &amp; Citizen Guide</h2>
+          <button type="button" id="close-help-modal-btn" class="icon-close" aria-label="Close help">&times;</button>
+        </div>
+        <div id="help-modal-body" class="modal-body"></div>
+      </div>
+    </div>
+
+    <!-- Interactive User Guide Overlay -->
+    <div id="guide-modal" class="modal-backdrop guide-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <div id="guide-dialog" class="modal-dialog modal-lg guide-dialog"></div>
+    </div>
+  </div>
+
+  <!-- Scripts loaded classically so index.html works seamlessly via file:// or HTTP -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <script src="js/config.js"></script>
+  <script src="js/demo-data.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/ai-detective.js"></script>
+  <script src="js/hotspot-engine.js"></script>
+  <script src="js/map-view.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/user-guide.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
